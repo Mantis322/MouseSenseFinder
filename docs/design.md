@@ -5,7 +5,7 @@
 Oyuncunun FPS oyunları için en iyi performans verdiği mouse hassasiyetini tahminle değil ölçümle bulmak.
 Program küçük bir 3D aim testi yapar, farklı hassasiyetleri kör olarak dener ve sonucu oyun içi sens değeri olarak verir.
 
-Hedef dışı: oyun dosyasına/belleğine dokunmak, tracking testi, profil/geçmiş kaydı, ADS/scope hassasiyeti, ayar ekranı.
+Hedef dışı: oyun dosyasına/belleğine dokunmak, flick ve takibi tek puanda birleştirmek, profil/geçmiş kaydı, ADS/scope hassasiyeti, ayar ekranı.
 
 Dürüstlük kuralı: veri net bir tepe göstermiyorsa program bunu söyler, uydurma kesin sayı vermez.
 
@@ -43,6 +43,23 @@ Arayüz: `eframe` (egui) tek bağımlılık. Ham mouse sayımı `egui::Event::Mo
   - `Edge(yön)`: Peak değil ve doğrusal eğim baskın: uydurulan eğri [-1,1] üzerinde en yüksek değerini uçta alıyor ve bootstrap'lerin en az %90'ı aynı uçta. Öneri o uç; "en iyi değer test aralığının dışında olabilir, bununla yeniden test et" denir.
   - `Flat`: diğer hepsi. "Belirgin fark yok, mevcut sensinde kal" denir ve öneri x = 0.
 - Peak'te mevcut sens (x=0) iyi aralığın içindeyse "mevcut sensin zaten iyi aralıkta" yazılır.
+
+## Takip testi (ikinci test türü)
+
+Kurulumda test türü seçilir: **Flick** (yukarıdaki test) veya **Takip**. Oyun değişince varsayılan gelir: CS2, Valorant ve Rainbow Six Siege için Flick, diğerleri için Takip; kullanıcı değiştirebilir. Sonuçlar birleştirilmez, sonuç ekranı hangi test olduğunu yazar. "Yeniden test et" test türünü korur.
+
+Aday sıralaması, 14 blok, kör deneme, blok arası ekran, Esc, odak kaybı, normalizasyon, eğri, bootstrap ve permütasyon testi aynıdır. Farklar:
+
+- Blok: "Hazırsan tıkla" tıklamasıyla başlar, 2 sn ısınma (sayılmaz) + 10 sn ölçüm, süre dolunca kendiliğinden biter. Blok içindeki tıklamalar yok sayılır.
+- Hedef (0, 0) noktasından, nişangahın altından başlar. Çapı yine 1.6°.
+- Hareket parçalı sabit hızdır. Her parça 0.4-1.2 sn sürer; yatay hız 10-30°/sn, yön rastgele; dikey hız -6 ile 6°/sn. Hedef yaw ±30°, pitch ±8° kutusunun kenarından seker.
+- Konum yalnızca geçen süreye bağlıdır: 30 FPS ile 1000 FPS aynı yolu verir. Bir karede birden çok parça veya sekme geçilebilir.
+- Aynı turdaki 7 blok aynı yolu kullanır (tur başına bir tohum), böylece zorluk eşit olur. Ezberlenmesin diye tek sıralı bloklarda yaw aynalanır. İkinci turun yolu farklıdır. Odak kaybında blok aynı yolla baştan başlar.
+- Her karede önce fare olayları işlenir, sonra hedef o ana ilerletilir. Hata = nişan yönü ile hedef arasındaki açı, en fazla 10° sayılır. Ortalama hata, ölçüm süresi üzerinden zaman ağırlıklıdır; ısınma ve ölçüm sınırını aşan karelerin yalnızca ölçüme düşen kısmı sayılır.
+- Blok skoru = 1 / (ortalama hata + 0.8). 0.8° hedef yarıçapıdır; hata sıfıra yaklaşınca skorun patlamasını önler.
+- Kurulum ekranındaki açıklama seçilen teste göre değişir. Blok arası ekranda takip için "Nişangahı hedefin üstünde tut, tıklama" yazar.
+
+Testler: yol sınırlar içinde kalır ve hızlar aralıktadır; büyük ve küçük zaman adımları aynı konumu verir; aynalama doğrudur; aynı turdaki bloklar aynı yolu, iki tur farklı yolu kullanır; ısınmadaki hata skora girmez; mükemmel takip 1 / 0.8 verir; sabit hata beklenen skoru verir; kare hızı skoru belirgin değiştirmez; tıklama takip bloğunu etkilemez; odak kaybı ve Esc çalışır; 14 blok Done döner.
 
 ## Kamera ve projeksiyon
 

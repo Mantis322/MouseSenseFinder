@@ -2,16 +2,18 @@ pub struct Game {
     pub name: &'static str,
     /// Degrees per mouse count at sensitivity 1.
     pub yaw: f64,
+    /// Whether the tracking test is the default for this game.
+    pub tracking: bool,
 }
 
 pub const GAMES: [Game; 7] = [
-    Game { name: "CS2", yaw: 0.022 },
-    Game { name: "Apex Legends", yaw: 0.022 },
-    Game { name: "Valorant", yaw: 0.07 },
-    Game { name: "Overwatch 2", yaw: 0.0066 },
-    Game { name: "Call of Duty", yaw: 0.0066 },
-    Game { name: "Rainbow Six Siege", yaw: 0.00572958 },
-    Game { name: "Fortnite", yaw: 0.005555 },
+    Game { name: "CS2", yaw: 0.022, tracking: false },
+    Game { name: "Apex Legends", yaw: 0.022, tracking: true },
+    Game { name: "Valorant", yaw: 0.07, tracking: false },
+    Game { name: "Overwatch 2", yaw: 0.0066, tracking: true },
+    Game { name: "Call of Duty", yaw: 0.0066, tracking: true },
+    Game { name: "Rainbow Six Siege", yaw: 0.00572958, tracking: false },
+    Game { name: "Fortnite", yaw: 0.005555, tracking: true },
 ];
 
 pub const CANDIDATES: usize = 7;
@@ -19,6 +21,9 @@ pub const BLOCKS: usize = 2 * CANDIDATES;
 pub const TARGET_DEG: f64 = 1.6;
 const BOOTSTRAPS: usize = 1000;
 const PERMUTATIONS: usize = 1000;
+/// Seconds into a tracking block at which measuring starts and ends.
+pub const TRACK_WARMUP: f64 = 2.0;
+pub const TRACK_END: f64 = TRACK_WARMUP + 10.0;
 
 pub fn cm360(sens: f64, yaw: f64, dpi: f64) -> f64 {
     360.0 / (sens * yaw * dpi) * 2.54
@@ -63,7 +68,7 @@ pub fn sens_at(base: f64, x: f64) -> f64 {
 pub struct Rng(pub u64);
 
 impl Rng {
-    fn next_u64(&mut self) -> u64 {
+    pub fn next_u64(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -139,6 +144,57 @@ pub fn next_target(rng: &mut Rng, aim: (f64, f64), far: bool) -> (f64, f64) {
 
 pub fn difficulty(dist: f64) -> f64 {
     (dist / TARGET_DEG + 1.0).log2()
+}
+
+/// The endless (seconds, yaw °/s, pitch °/s) pieces of a tracking path.
+fn track_segments(seed: u64) -> impl Iterator<Item = (f64, f64, f64)> {
+    let mut rng = Rng(seed);
+    std::iter::repeat_with(move || {
+        let secs = rng.range(0.4, 1.2);
+        let side = if rng.next_u64() & 1 == 0 { 1.0 } else { -1.0 };
+        (secs, side * rng.range(10.0, 30.0), rng.range(-6.0, 6.0))
+    })
+}
+
+/// Bounces an unbounded coordinate back and forth inside [-limit, limit].
+fn reflect(x: f64, limit: f64) -> f64 {
+    let y = (x + limit).rem_euclid(4.0 * limit);
+    if y <= 2.0 * limit { y - limit } else { 3.0 * limit - y }
+}
+
+/// Where the tracked target is `secs` after the block started, whatever the frame rate.
+pub fn track_position(seed: u64, secs: f64, mirrored: bool) -> (f64, f64) {
+    let (mut yaw, mut pitch, mut left) = (0.0, 0.0, secs);
+    for (length, vyaw, vpitch) in track_segments(seed) {
+        let dt = left.min(length);
+        yaw = reflect(yaw + vyaw * dt, 30.0);
+        pitch = reflect(pitch + vpitch * dt, 8.0);
+        left -= dt;
+        if left <= 0.0 {
+            break;
+        }
+    }
+    (if mirrored { -yaw } else { yaw }, pitch)
+}
+
+/// Time-weighted aim error of one tracking block.
+#[derive(Default)]
+pub struct Tracking {
+    elapsed: f64,
+    error_secs: f64,
+}
+
+impl Tracking {
+    /// Credits `error` degrees to the frame ending `secs` into the block.
+    /// Returns the block score once the measured window is over.
+    pub fn add(&mut self, secs: f64, error: f64) -> Option<f64> {
+        let measured = secs.min(TRACK_END) - self.elapsed.max(TRACK_WARMUP);
+        self.error_secs += error.min(10.0) * measured.max(0.0);
+        self.elapsed = secs;
+        let mean = self.error_secs / (TRACK_END - TRACK_WARMUP);
+        // Adding the target radius keeps near-perfect tracking from blowing the score up.
+        (secs >= TRACK_END).then(|| 1.0 / (mean + TARGET_DEG / 2.0))
+    }
 }
 
 /// (x, score divided by its round's mean) for every block.
@@ -469,6 +525,78 @@ mod tests {
             // A hit can leave the aim anywhere inside the target.
             aim = offset(t, rng.range(0.0, TARGET_DEG / 2.0), rng.range(0.0, 360.0));
         }
+    }
+
+    #[test]
+    fn track_segments_are_in_range() {
+        let segments: Vec<_> = track_segments(9).take(10_000).collect();
+        for &(secs, yaw, pitch) in &segments {
+            assert!((0.4..=1.2).contains(&secs), "{secs}");
+            assert!((10.0..=30.0).contains(&yaw.abs()), "{yaw}");
+            assert!(pitch.abs() <= 6.0, "{pitch}");
+        }
+        assert!(segments.iter().any(|s| s.1 > 0.0) && segments.iter().any(|s| s.1 < 0.0));
+    }
+
+    #[test]
+    fn track_path_matches_small_step_simulation() {
+        const DT: f64 = 1e-4;
+        for seed in 0..20 {
+            assert_eq!(track_position(seed, 0.0, false), (0.0, 0.0));
+            let (mut yaw, mut pitch, mut t) = (0.0_f64, 0.0_f64, 0.0_f64);
+            for (secs, mut vyaw, mut vpitch) in track_segments(seed) {
+                let steps = (secs / DT).round() as usize;
+                for _ in 0..steps {
+                    yaw += vyaw * secs / steps as f64;
+                    pitch += vpitch * secs / steps as f64;
+                    t += secs / steps as f64;
+                    if yaw.abs() > 30.0 {
+                        yaw = 60.0 * yaw.signum() - yaw;
+                        vyaw = -vyaw;
+                    }
+                    if pitch.abs() > 8.0 {
+                        pitch = 16.0 * pitch.signum() - pitch;
+                        vpitch = -vpitch;
+                    }
+                }
+                let p = track_position(seed, t, false);
+                assert!((p.0 - yaw).abs() < 0.01 && (p.1 - pitch).abs() < 0.01, "{seed} {t}");
+                assert!(p.0.abs() <= 30.0 && p.1.abs() <= 8.0);
+                assert_eq!(track_position(seed, t, true), (-p.0, p.1));
+                if t > TRACK_END {
+                    break;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn tracking_score() {
+        // Score of a block whose error at time t is error(t), sampled at the given rate.
+        let score = |fps: f64, error: &dyn Fn(f64) -> f64| {
+            let mut tracking = Tracking::default();
+            (1..)
+                .find_map(|frame| {
+                    let t = frame as f64 / fps;
+                    tracking.add(t, error(t))
+                })
+                .unwrap()
+        };
+        for fps in [30.0, 144.0, 1000.0] {
+            assert!((score(fps, &|_| 0.0) - 1.0 / 0.8).abs() < 1e-9);
+            assert!((score(fps, &|_| 3.0) - 1.0 / 3.8).abs() < 1e-9);
+            // Errors are capped at 10 degrees.
+            assert!((score(fps, &|_| 90.0) - 1.0 / 10.8).abs() < 1e-9);
+        }
+        // Only the part of a frame inside the measured window counts.
+        let mut tracking = Tracking::default();
+        assert_eq!(tracking.add(1.5, 9.0), None);
+        assert_eq!(tracking.add(7.0, 2.0), None); // 5 s of error 2
+        let done = tracking.add(20.0, 4.0).unwrap(); // 5 s of error 4
+        assert!((done - 1.0 / 3.8).abs() < 1e-9, "{done}");
+        // A large error during the warmup does not show up.
+        let warmup_miss = score(1000.0, &|t| if t <= TRACK_WARMUP { 10.0 } else { 0.0 });
+        assert!((warmup_miss - 1.25).abs() < 1e-9, "{warmup_miss}");
     }
 
     #[test]

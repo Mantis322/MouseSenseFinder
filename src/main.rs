@@ -30,6 +30,8 @@ struct Run {
     misses: u32,
     sum_id: f64,
     sum_time: f64,
+    /// Only used by the tracking test, where `spawned` is the block start.
+    track: Tracking,
 }
 
 impl Run {
@@ -46,6 +48,8 @@ struct Test {
     base: f64,
     dpi: f64,
     order: [usize; BLOCKS],
+    /// Target path seed per round for the tracking test, None for flick.
+    paths: Option<[u64; 2]>,
     /// One entry per finished block.
     scores: Vec<f64>,
     /// None on the "click when ready" screen.
@@ -61,7 +65,40 @@ enum Flow {
 
 impl Test {
     fn new(game: usize, base: f64, dpi: f64, rng: &mut Rng) -> Self {
-        Test { game, base, dpi, order: block_order(rng), scores: Vec::new(), run: None }
+        let order = block_order(rng);
+        Test { game, base, dpi, order, paths: None, scores: Vec::new(), run: None }
+    }
+
+    /// One frame: the input events in order, then whatever depends only on time.
+    fn frame(&mut self, events: &[Event], rng: &mut Rng, now: Instant) -> Flow {
+        for event in events {
+            let flow = self.handle(event, rng, now);
+            if flow != Flow::Continue {
+                return flow;
+            }
+        }
+        self.tick(now)
+    }
+
+    fn tick(&mut self, now: Instant) -> Flow {
+        let block = self.scores.len();
+        let (Some(paths), Some(run)) = (self.paths, &mut self.run) else {
+            return Flow::Continue;
+        };
+        let secs = now.duration_since(run.spawned).as_secs_f64();
+        // Blocks 1, 3, 5... as numbered on screen are mirrored.
+        let mirrored = block.is_multiple_of(2);
+        run.target = track_position(paths[block / CANDIDATES], secs, mirrored);
+        match run.track.add(secs, angle_between(run.aim, run.target)) {
+            Some(score) => self.finish_block(score),
+            None => Flow::Continue,
+        }
+    }
+
+    fn finish_block(&mut self, score: f64) -> Flow {
+        self.scores.push(score);
+        self.run = None;
+        if self.scores.len() == BLOCKS { Flow::Done } else { Flow::Continue }
     }
 
     fn handle(&mut self, event: &Event, rng: &mut Rng, now: Instant) -> Flow {
@@ -95,11 +132,18 @@ impl Test {
                 misses: 0,
                 sum_id: 0.0,
                 sum_time: 0.0,
+                track: Tracking::default(),
             };
-            run.spawn(rng, now);
+            // The tracked target starts under the crosshair, at (0, 0).
+            if self.paths.is_none() {
+                run.spawn(rng, now);
+            }
             self.run = Some(run);
             return Flow::Continue;
         };
+        if self.paths.is_some() {
+            return Flow::Continue;
+        }
         if angle_between(run.aim, run.target) > TARGET_DEG / 2.0 {
             run.misses += 1;
             return Flow::Continue;
@@ -115,9 +159,8 @@ impl Test {
             return Flow::Continue;
         }
         // The floor only guards against dividing by zero.
-        self.scores.push(run.sum_id / run.sum_time.max(1e-3));
-        self.run = None;
-        if self.scores.len() == BLOCKS { Flow::Done } else { Flow::Continue }
+        let score = run.sum_id / run.sum_time.max(1e-3);
+        self.finish_block(score)
     }
 }
 
@@ -163,6 +206,7 @@ impl Measure {
 }
 
 struct Outcome {
+    tracking: bool,
     game: usize,
     base: f64,
     dpi: f64,
@@ -180,6 +224,7 @@ enum Screen {
 struct App {
     rng: Rng,
     game: usize,
+    tracking: bool,
     sens: String,
     dpi: String,
     screen: Screen,
@@ -194,6 +239,7 @@ impl App {
         App {
             rng: Rng(seed),
             game: 0,
+            tracking: GAMES[0].tracking,
             sens: "1.0".into(),
             dpi: "800".into(),
             screen: Screen::Setup,
@@ -226,6 +272,7 @@ impl App {
         ui.add_space(8.0);
         egui::Grid::new("setup").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
             ui.label("Oyun");
+            let previous = self.game;
             egui::ComboBox::from_id_salt("game")
                 .selected_text(GAMES[self.game].name)
                 .show_ui(ui, |ui| {
@@ -233,6 +280,15 @@ impl App {
                         ui.selectable_value(&mut self.game, i, game.name);
                     }
                 });
+            if self.game != previous {
+                self.tracking = GAMES[self.game].tracking;
+            }
+            ui.end_row();
+            ui.label("Test türü");
+            ui.horizontal(|ui| {
+                ui.radio_value(&mut self.tracking, false, "Flick");
+                ui.radio_value(&mut self.tracking, true, "Takip");
+            });
             ui.end_row();
             let label = ui.label("Mevcut sens");
             ui.text_edit_singleline(&mut self.sens).labelled_by(label.id);
@@ -272,14 +328,23 @@ impl App {
         if ui.add_enabled(valid.is_some(), egui::Button::new("Başla")).clicked()
             && let Some((sens, dpi)) = valid
         {
-            self.screen = Screen::Test(Test::new(self.game, sens, dpi, &mut self.rng));
+            let mut test = Test::new(self.game, sens, dpi, &mut self.rng);
+            if self.tracking {
+                test.paths = Some([self.rng.next_u64(), self.rng.next_u64()]);
+            }
+            self.screen = Screen::Test(test);
             ui.ctx().send_viewport_cmd(ViewportCommand::Fullscreen(true));
         }
         ui.add_space(12.0);
-        ui.label(
-            "Test tam ekranda 14 kısa bloktan oluşur: hedefe nişan al ve sol tıkla. \
-             Denenen hassasiyetler gizlidir. Esc testi iptal eder.",
-        );
+        let task = if self.tracking {
+            "nişangahı hareket eden hedefin üstünde tut, tıklamana gerek yok"
+        } else {
+            "hedefe nişan al ve sol tıkla"
+        };
+        ui.label(format!(
+            "Test tam ekranda 14 kısa bloktan oluşur: {task}. \
+             Denenen hassasiyetler gizlidir. Esc testi iptal eder."
+        ));
     }
 
     fn measure(&mut self, ui: &mut egui::Ui) {
@@ -313,14 +378,8 @@ impl App {
     fn test(&mut self, ui: &mut egui::Ui) {
         let Screen::Test(test) = &mut self.screen else { return };
         let now = Instant::now();
-        let mut flow = Flow::Continue;
-        for event in ui.input(|i| i.events.clone()) {
-            flow = test.handle(&event, &mut self.rng, now);
-            if flow != Flow::Continue {
-                break;
-            }
-        }
-        match flow {
+        let events = ui.input(|i| i.events.clone());
+        match test.frame(&events, &mut self.rng, now) {
             Flow::Continue => {
                 draw_test(ui, test);
                 ui.ctx().request_repaint();
@@ -330,8 +389,10 @@ impl App {
             Flow::Done => {
                 let points = normalized_points(&test.order, &test.scores);
                 let analysis = analyze(&points, &mut self.rng);
-                let Test { game, base, dpi, .. } = *test;
-                self.screen = Screen::Result(Outcome { game, base, dpi, points, analysis });
+                let Test { game, base, dpi, paths, .. } = *test;
+                let tracking = paths.is_some();
+                self.screen =
+                    Screen::Result(Outcome { tracking, game, base, dpi, points, analysis });
             }
         }
         ui.ctx().send_viewport_cmd(ViewportCommand::Fullscreen(false));
@@ -345,7 +406,8 @@ impl App {
         let sens = sens_at(out.base, a.x);
         let cm = |s: f64| cm360(s, game.yaw, out.dpi);
 
-        ui.label(format!("Önerilen {} hassasiyeti", game.name));
+        let kind = if out.tracking { "Takip" } else { "Flick" };
+        ui.label(format!("{kind} testi: önerilen {} hassasiyeti", game.name));
         ui.label(egui::RichText::new(format!("{sens:.3}")).size(48.0).strong());
         ui.label(format!("cm/360: {:.2}", cm(sens)));
         if let Some((lo, hi)) = a.interval {
@@ -389,6 +451,7 @@ impl App {
         ui.add_space(10.0);
         if ui.button("Yeniden test et").clicked() {
             self.game = out.game;
+            self.tracking = out.tracking;
             self.sens = format!("{sens:.3}");
             // Three decimals would round a tiny sensitivity to an invalid zero.
             if parse_positive(&self.sens).is_err() {
@@ -489,6 +552,9 @@ fn draw_test(ui: &egui::Ui, test: &Test) {
         text(y - 30.0, 36.0, "Hazırsan tıkla");
         text(y + 15.0, 24.0, &progress);
         text(y + 55.0, 16.0, "Esc: testi iptal et");
+        if test.paths.is_some() {
+            text(y + 85.0, 16.0, "Nişangahı hedefin üstünde tut, tıklama");
+        }
         return;
     };
     ui.ctx().set_cursor_icon(egui::CursorIcon::None);
@@ -705,6 +771,132 @@ mod tests {
         m.handle(&motion(2696.0));
         assert_eq!(m.handle(&release), Measured::Done(800));
         assert_eq!(m.handle(&Event::WindowFocused(false)), Measured::Cancel);
+    }
+
+    fn started_tracking() -> (Test, Rng, Instant) {
+        let mut rng = Rng(1);
+        let mut test = Test::new(0, 1.0, 800.0, &mut rng);
+        test.paths = Some([rng.next_u64(), rng.next_u64()]);
+        let now = Instant::now();
+        test.frame(&[click()], &mut rng, now);
+        (test, rng, now)
+    }
+
+    fn secs(s: f64) -> Duration {
+        Duration::from_secs_f64(s)
+    }
+
+    fn escape() -> Event {
+        Event::Key {
+            key: Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        }
+    }
+
+    #[test]
+    fn tracking_blocks_end_by_time_alone_and_share_a_path_per_round() {
+        let (mut test, mut rng, mut now) = started_tracking();
+        let mut targets = Vec::new();
+        let mut flow = Flow::Continue;
+        for block in 0..BLOCKS {
+            if block > 0 {
+                test.frame(&[click()], &mut rng, now);
+            }
+            assert_eq!(test.run.as_ref().unwrap().target, (0.0, 0.0));
+            test.frame(&[], &mut rng, now + secs(5.0));
+            let (yaw, pitch) = test.run.as_ref().unwrap().target;
+            targets.push((if block % 2 == 0 { -yaw } else { yaw }, pitch));
+            now += secs(TRACK_END);
+            flow = test.frame(&[], &mut rng, now);
+            assert!(test.run.is_none());
+            assert_eq!(test.scores.len(), block + 1);
+        }
+        assert_eq!(flow, Flow::Done);
+        assert!(targets[..CANDIDATES].iter().all(|&t| t == targets[0]));
+        assert!(targets[CANDIDATES..].iter().all(|&t| t == targets[CANDIDATES]));
+        assert_ne!(targets[0], targets[CANDIDATES]);
+    }
+
+    #[test]
+    fn frame_rate_changes_neither_the_path_nor_the_score() {
+        let play = |fps: u32| {
+            let (mut test, mut rng, now) = started_tracking();
+            let mut halfway = (0.0, 0.0);
+            for frame in 1..=12 * fps {
+                test.frame(&[], &mut rng, now + secs(frame as f64 / fps as f64));
+                if frame == 6 * fps {
+                    halfway = test.run.as_ref().unwrap().target;
+                }
+            }
+            (halfway, test.scores[0])
+        };
+        let (slow, fast) = (play(30), play(1000));
+        assert_eq!(slow.0, fast.0);
+        assert!((slow.1 / fast.1 - 1.0).abs() < 0.01, "{} {}", slow.1, fast.1);
+    }
+
+    #[test]
+    fn perfect_tracking_scores_the_maximum() {
+        let (mut test, mut rng, now) = started_tracking();
+        for frame in 1..=1200 {
+            let t = now + secs(frame as f64 / 100.0);
+            // The motion lands on where the target will be once this frame advances it.
+            let run = test.run.as_ref().unwrap();
+            let seed = test.paths.unwrap()[0];
+            let goal = track_position(seed, t.duration_since(run.spawned).as_secs_f64(), true);
+            let step = sens_at(test.base, candidate_x(test.order[0])) * GAMES[test.game].yaw;
+            let motion = Event::MouseMoved(vec2(
+                ((goal.0 - run.aim.0) / step) as f32,
+                ((run.aim.1 - goal.1) / step) as f32,
+            ));
+            test.frame(&[motion], &mut rng, t);
+        }
+        assert!((test.scores[0] - 1.0 / 0.8).abs() < 1e-3, "{}", test.scores[0]);
+    }
+
+    #[test]
+    fn clicks_do_nothing_while_tracking_and_focus_loss_restarts_the_block() {
+        let (mut test, mut rng, now) = started_tracking();
+        test.frame(&[], &mut rng, now + secs(3.0));
+        let target = test.run.as_ref().unwrap().target;
+        test.frame(&[click(), click()], &mut rng, now + secs(3.0));
+        let run = test.run.as_ref().unwrap();
+        assert_eq!((run.target, run.spawned, run.misses), (target, now, 0));
+        assert!(test.scores.is_empty());
+
+        test.frame(&[Event::WindowFocused(false)], &mut rng, now + secs(20.0));
+        assert!(test.run.is_none() && test.scores.is_empty());
+        let later = now + secs(30.0);
+        test.frame(&[click()], &mut rng, later);
+        test.frame(&[], &mut rng, later + secs(3.0));
+        assert_eq!(test.run.as_ref().unwrap().target, target);
+
+        assert_eq!(test.frame(&[escape()], &mut rng, later + secs(40.0)), Flow::Cancel);
+        test.run = None;
+        assert_eq!(test.frame(&[escape()], &mut rng, later), Flow::Cancel);
+    }
+
+    #[test]
+    fn last_tracking_block_leaves_fullscreen_and_releases_the_cursor() {
+        let (mut test, _, _) = started_tracking();
+        test.scores = vec![1.0; BLOCKS - 1];
+        test.run.as_mut().unwrap().spawned = Instant::now() - secs(TRACK_END);
+        let mut app = App::new();
+        app.screen = Screen::Test(test);
+        app.grabbed = true;
+        let ctx = egui::Context::default();
+        let output = ctx.run_ui(Default::default(), |ui| {
+            app.test(ui);
+            app.sync_cursor(ui.ctx());
+        });
+        let commands = &output.viewport_output[&egui::ViewportId::ROOT].commands;
+        assert!(commands.contains(&ViewportCommand::Fullscreen(false)));
+        assert!(commands.contains(&ViewportCommand::CursorGrab(egui::CursorGrab::None)));
+        assert!(matches!(&app.screen, Screen::Result(out) if out.tracking));
+        output.drop_without_applying_deltas();
     }
 
     #[test]
