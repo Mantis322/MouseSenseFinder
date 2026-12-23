@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="430" viewBox="0 0 1200 430" role="img" aria-labelledby="title desc">
+  <title id="title">Performans eğrisi örneği</title>
+  <desc id="desc">Yavaştan hızlıya yedi hassasiyetin ikişer skoru, üzerlerine uydurulan eğri ve eğrinin tepesindeki önerilen sens. Veri örnektir.</desc>
+  <rect width="1200" height="430" rx="20" fill="#191919"/>
+  <rect id="good-range" x="635.2" y="66" width="105.6" height="264" fill="#00ff78" opacity=".12"/>
+  <path d="M130 330H1070" stroke="#6e6e6e" stroke-width="2"/>
+  <path d="M688.0 66V330" stroke="#00ff78" stroke-width="3"/>
+  <path d="M160.0 296.0L174.7 284.2L189.3 272.7L204.0 261.5L218.7 250.7L233.3 240.2L248.0 230.0L262.7 220.2L277.3 210.7L292.0 201.5L306.7 192.7L321.3 184.2L336.0 176.0L350.7 168.2L365.3 160.7L380.0 153.5L394.7 146.7L409.3 140.2L424.0 134.0L438.7 128.2L453.3 122.7L468.0 117.5L482.7 112.7L497.3 108.2L512.0 104.0L526.7 100.2L541.3 96.7L556.0 93.5L570.7 90.7L585.3 88.2L600.0 86.0L614.7 84.2L629.3 82.7L644.0 81.5L658.7 80.7L673.3 80.2L688.0 80.0L702.7 80.2L717.3 80.7L732.0 81.5L746.7 82.7L761.3 84.2L776.0 86.0L790.7 88.2L805.3 90.7L820.0 93.5L834.7 96.7L849.3 100.2L864.0 104.0L878.7 108.2L893.3 112.7L908.0 117.5L922.7 122.7L937.3 128.2L952.0 134.0L966.7 140.2L981.3 146.7L996.0 153.5L1010.7 160.7L1025.3 168.2L1040.0 176.0" stroke="#468cff" stroke-width="5" fill="none"/>
+  <g fill="#fff"><circle cx="160.0" cy="295.0" r="7"/><circle cx="160.0" cy="270.0" r="7"/><circle cx="306.7" cy="205.0" r="7"/><circle cx="306.7" cy="180.0" r="7"/><circle cx="453.3" cy="110.0" r="7"/><circle cx="453.3" cy="140.0" r="7"/><circle cx="600.0" cy="75.0" r="7"/><circle cx="600.0" cy="100.0" r="7"/><circle cx="746.7" cy="90.0" r="7"/><circle cx="746.7" cy="65.0" r="7"/><circle cx="893.3" cy="100.0" r="7"/><circle cx="893.3" cy="130.0" r="7"/><circle cx="1040.0" cy="165.0" r="7"/><circle cx="1040.0" cy="190.0" r="7"/></g>
+  <g font-family="'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif" font-size="22" fill="#d2d2d2">
+    <text x="688.0" y="46" text-anchor="middle" font-size="26" font-weight="600" fill="#00ff78">Önerilen sens</text>
+    <text x="160" y="368" text-anchor="middle">0,5 kat</text>
+    <text x="600" y="368" text-anchor="middle">mevcut sensin</text>
+    <text x="1040" y="368" text-anchor="middle">2 kat</text>
+    <text x="130" y="46">Performans</text>
+    <text x="1070" y="46" text-anchor="end">Örnek veri</text>
+    <text x="600" y="406" text-anchor="middle" font-size="20" fill="#a0a0a0">Her nokta bir blok, yeşil alan iyi aralık</text>
+  </g>
+</svg>

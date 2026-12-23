@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img" aria-labelledby="title desc">
+  <title id="title">Sens Bulucu</title>
+  <desc id="desc">Aim testi sahnesi: ızgaralı bir oda, yeşil nişangah ve ona giden yolun ucunda kırmızı hedef.</desc>
+  <defs>
+    <clipPath id="frame"><rect width="1200" height="400" rx="20"/></clipPath>
+    <linearGradient id="fade"><stop offset=".3" stop-color="#191919"/><stop offset=".62" stop-color="#191919" stop-opacity="0"/></linearGradient>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="400" fill="#191919"/>
+    <path id="room" d="M-3518.9 1050.0L319.0 286.6M319.0 286.6L319.0 -3.3M-3086.5 1050.0L372.7 285.5M372.7 285.5L372.7 -1.0M-2654.1 1050.0L425.1 284.4M425.1 284.4L425.1 1.2M-2221.8 1050.0L476.3 283.3M476.3 283.3L476.3 3.3M-1789.4 1050.0L526.4 282.3M526.4 282.3L526.4 5.4M-1357.0 1050.0L575.4 281.3M575.4 281.3L575.4 7.5M-924.7 1050.0L623.3 280.3M623.3 280.3L623.3 9.5M-492.3 1050.0L670.1 279.3M670.1 279.3L670.1 11.4M-59.9 1050.0L716.0 278.3M716.0 278.3L716.0 13.3M372.4 1050.0L760.9 277.4M760.9 277.4L760.9 15.2M804.8 1050.0L804.8 276.5M4941.2 1050.0L4941.2 1012.7M804.8 276.5L804.8 17.1M1237.2 1050.0L847.8 275.6M827.5 1050.0L2924.5 611.6M847.8 275.6L847.8 18.9M1669.5 1050.0L890.0 274.7M-3286.2 1050.0L2229.7 473.4M890.0 274.7L890.0 20.6M2101.9 1050.0L931.2 273.8M-1425.9 633.7L1878.0 403.5M931.2 273.8L931.2 22.3M2534.3 1050.0L971.7 273.0M-669.4 483.2L1665.5 361.2M971.7 273.0L971.7 24.0M2966.6 1050.0L1011.3 272.2M-296.1 409.0L1523.3 332.9M1011.3 272.2L1011.3 25.7M3399.0 1050.0L1050.2 271.3M-73.7 364.7L1421.4 312.6M1050.2 271.3L1050.2 27.3M3831.4 1050.0L1088.3 270.5M74.0 335.4L1344.8 297.4M1088.3 270.5L1088.3 28.9M4263.8 1050.0L1125.6 269.8M179.2 314.4L1285.1 285.5M1125.6 269.8L1125.6 30.5M4696.1 1050.0L1162.3 269.0M257.9 298.8L1237.3 276.0M1162.3 269.0L1162.3 32.0M5128.5 1050.0L1198.2 268.2M319.0 286.6L1198.2 268.2M1198.2 268.2L1198.2 33.5M319.0 286.6L1198.2 268.2M319.0 238.3L1198.2 229.1M319.0 190.0L1198.2 190.0M319.0 141.7L1198.2 150.9M319.0 93.4L1198.2 111.8M319.0 45.1L1198.2 72.6M319.0 -3.3L1198.2 33.5" stroke="#464646" stroke-width="1.5" fill="none"/>
+    <rect width="1200" height="400" fill="url(#fade)"/>
+  </g>
+  <g id="flick">
+    <path d="M876 184C920 172 920 140 976 136" stroke="#00ff78" stroke-width="3" stroke-dasharray="3 9" stroke-linecap="round" fill="none"/>
+    <circle cx="1010" cy="132" r="24" fill="#ff5a3c"/>
+    <path d="M856 190h13M844 190h-13M850 196v13M850 184v-13" stroke="#00ff78" stroke-width="4"/>
+  </g>
+  <g id="title-block" font-family="'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif" fill="#fff">
+    <text x="60" y="168" font-size="84" font-weight="700" letter-spacing="-2">Sens Bulucu</text>
+    <text x="64" y="228" font-size="30">Mouse hassasiyetini tahmin etme, ölç.</text>
+    <text x="64" y="330" font-size="22" fill="#b4b4b4">CS2, Valorant ve 5 FPS oyunu daha</text>
+  </g>
+</svg>
